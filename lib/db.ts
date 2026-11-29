@@ -38,6 +38,14 @@ function open(): Database.Database {
       tax integer not null,
       items text not null
     );
+    create table if not exists betclic_odds (
+      fixture_id integer primary key,
+      kickoff text not null,
+      match text not null,
+      url text not null,
+      body text not null,
+      fetched_at integer not null
+    );
     create table if not exists analyses (
       fixture_id integer primary key,
       kickoff text not null,
@@ -135,4 +143,51 @@ export function journalSetItems(id: number, items: unknown) {
 
 export function journalDelete(id: number) {
   db.prepare('delete from journal where id = ?').run(id);
+}
+
+/** Kursy z Betclic wysłane wtyczką (tekst strony meczu) – jeden wpis na mecz, nowszy zastępuje starszy. */
+// tabela dodana później – tworzona też tutaj, bo w trybie dev połączenie z bazą przeżywa przeładowania kodu
+db.exec(`create table if not exists betclic_odds (
+  fixture_id integer primary key, kickoff text not null, match text not null,
+  url text not null, body text not null, fetched_at integer not null
+)`);
+
+export interface BetclicRow {
+  fixtureId: number;
+  kickoff: string;
+  match: string;
+  url: string;
+  text: string;
+  fetchedAt: number;
+}
+
+export function betclicSave(r: Omit<BetclicRow, 'fetchedAt'>) {
+  db.prepare(
+    'insert into betclic_odds (fixture_id, kickoff, match, url, body, fetched_at) values (?, ?, ?, ?, ?, ?) on conflict(fixture_id) do update set kickoff = excluded.kickoff, match = excluded.match, url = excluded.url, body = excluded.body, fetched_at = excluded.fetched_at',
+  ).run(r.fixtureId, r.kickoff, r.match, r.url, r.text, Date.now());
+}
+
+const toBetclic = (x: { fixture_id: number; kickoff: string; match: string; url: string; body: string; fetched_at: number }): BetclicRow => ({
+  fixtureId: x.fixture_id,
+  kickoff: x.kickoff,
+  match: x.match,
+  url: x.url,
+  text: x.body,
+  fetchedAt: x.fetched_at,
+});
+
+export function betclicGet(fixtureId: number): BetclicRow | undefined {
+  const x = db.prepare('select * from betclic_odds where fixture_id = ?').get(fixtureId) as Parameters<typeof toBetclic>[0] | undefined;
+  return x ? toBetclic(x) : undefined;
+}
+
+/** Mecze, które jeszcze się nie zaczęły (z zapasem 15 min), od najbliższego. */
+export function betclicUpcoming(): BetclicRow[] {
+  const since = new Date(Date.now() - 15 * 60_000).toISOString();
+  const rows = db.prepare('select * from betclic_odds where kickoff >= ? order by kickoff asc limit 60').all(since) as Parameters<typeof toBetclic>[0][];
+  return rows.map(toBetclic);
+}
+
+export function betclicDelete(fixtureId: number) {
+  db.prepare('delete from betclic_odds where fixture_id = ?').run(fixtureId);
 }

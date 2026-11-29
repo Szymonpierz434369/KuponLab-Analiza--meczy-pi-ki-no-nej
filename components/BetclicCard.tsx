@@ -20,7 +20,8 @@ export default function BetclicCard({ a }: { a: MatchAnalysis }) {
   const t = useT();
   const { add, remove, has } = useCoupon();
   const key = `kursor-betclic-${a.fixture.id}`;
-  const [raw, setRaw] = useState<RawOffer[]>([]);
+  const [local, setLocal] = useState<RawOffer[]>([]);
+  const [server, setServer] = useState<{ raw: RawOffer[]; at: number } | null>(null);
   const [text, setText] = useState('');
   const [note, setNote] = useState<string | null>(null);
   const [minP, setMinP] = useState('55');
@@ -29,12 +30,26 @@ export default function BetclicCard({ a }: { a: MatchAnalysis }) {
 
   useEffect(() => {
     try {
-      setRaw(JSON.parse(localStorage.getItem(key) ?? '[]'));
+      setLocal(JSON.parse(localStorage.getItem(key) ?? '[]'));
     } catch {}
-  }, [key]);
+    // Kursy wysłane wtyczką z Betclic
+    fetch(`/api/betclic?fixture=${a.fixture.id}`)
+      .then((r) => r.json())
+      .then((j: { row: { text: string; fetchedAt: number } | null }) => {
+        if (j.row) setServer({ raw: parseBetclicText(j.row.text), at: j.row.fetchedAt });
+      })
+      .catch(() => {});
+  }, [key, a.fixture.id]);
+
+  // Wklejone ręcznie zastępują te z wtyczki dla tego samego rynku i wyboru
+  const raw = useMemo(() => {
+    const m = new Map((server?.raw ?? []).map((r) => [`${r.market}|${r.label}`, r]));
+    for (const r of local) m.set(`${r.market}|${r.label}`, r);
+    return [...m.values()];
+  }, [server, local]);
 
   const save = (list: RawOffer[]) => {
-    setRaw(list);
+    setLocal(list);
     try {
       localStorage.setItem(key, JSON.stringify(list));
     } catch {}
@@ -48,7 +63,7 @@ export default function BetclicCard({ a }: { a: MatchAnalysis }) {
       return;
     }
     // Nowe kursy zastępują stare dla tego samego rynku i wyboru
-    const merged = new Map(raw.map((r) => [`${r.market}|${r.label}`, r]));
+    const merged = new Map(local.map((r) => [`${r.market}|${r.label}`, r]));
     for (const r of fresh) merged.set(`${r.market}|${r.label}`, r);
     save([...merged.values()]);
     setText('');
@@ -87,7 +102,7 @@ export default function BetclicCard({ a }: { a: MatchAnalysis }) {
         </span>
       </div>
       <p className="small muted" style={{ margin: 0 }}>
-        {t('Otwórz ten mecz na betclic.pl, wejdź w zakładkę (np. „Statystyki” – rożne, kartki, strzały, faule – albo „Gole”), zaznacz całą stronę Ctrl+A, skopiuj Ctrl+C i wklej poniżej Ctrl+V. Każdą kolejną zakładkę możesz dokleić. Aplikacja tylko czyta wklejony tekst – nic nie obstawia.')}
+        {t('Najprościej: otwórz ten mecz na betclic.pl i kliknij przycisk wtyczki „Wyślij do Kursora” – kursy pojawią się tu same. Bez wtyczki: na stronie meczu Ctrl+A, Ctrl+C i wklej poniżej (Ctrl+V); kolejne zakładki możesz doklejać. Kursor tylko czyta kursy – nic nie obstawia.')}
       </p>
       <textarea
         rows={2}
@@ -109,9 +124,25 @@ export default function BetclicCard({ a }: { a: MatchAnalysis }) {
           </button>
         )}
         {raw.length > 0 && (
-          <button type="button" className="btn small" onClick={() => { save([]); setNote(null); }}>
+          <button
+            type="button"
+            className="btn small"
+            onClick={() => {
+              save([]);
+              setServer(null);
+              setNote(null);
+              fetch(`/api/betclic?fixture=${a.fixture.id}`, { method: 'DELETE' }).catch(() => {});
+            }}
+          >
             {t('Wyczyść kursy')}
           </button>
+        )}
+        {server && (
+          <span className="tiny muted">
+            {t('Kursy z wtyczki pobrane {time}', {
+              time: new Intl.DateTimeFormat(t.locale, { timeZone: 'Europe/Warsaw', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).format(new Date(server.at)),
+            })}
+          </span>
         )}
         {note && <span className="tiny muted">{note}</span>}
       </div>

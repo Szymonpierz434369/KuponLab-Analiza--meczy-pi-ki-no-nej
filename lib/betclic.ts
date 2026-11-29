@@ -59,7 +59,7 @@ export const norm = (s: string) =>
     .trim();
 
 /** Podobieństwo nazw drużyn z ESPN i Betclic (np. „Marseille” / „Marsylia”, „Lech Poznan” / „Lech Poznań”). */
-function similarity(a: string, b: string): number {
+export function similarity(a: string, b: string): number {
   const x = norm(a);
   const y = norm(b);
   if (!x || !y) return 0;
@@ -91,8 +91,10 @@ const lineOf = (label: string): { op: 'o' | 'u'; line: number } | null => {
 };
 
 // Rynki „powyżej/poniżej”: nagłówek bez nazwy drużyny → [statystyka, nagłówek z drużyną po „ - ”]
-const OU_MARKETS: { re: RegExp; stat: OfferStat; team: boolean }[] = [
+const OU_MARKETS: { re: RegExp; stat: OfferStat; team: boolean; skip?: boolean }[] = [
   { re: /^gole powyzej\/ponizej$/, stat: 'g', team: false },
+  { re: /^liczba goli - 1\. polowa$/, stat: 'ht', team: false },
+  { re: /^(gole|liczba goli) - [12]\. polowa$/, stat: 'g', team: false, skip: true },
   { re: /^liczba goli - (.+)$/, stat: 'g', team: true },
   { re: /^(1\.|pierwsza) polowa.*(gol|bram).*$/, stat: 'ht', team: false },
   { re: /^rzuty rozne$/, stat: 'c', team: false },
@@ -174,7 +176,7 @@ export function mapOffers(raw: RawOffer[], home: string, away: string): { offers
 
     const ln = lineOf(r.label);
     const def = ln ? OU_MARKETS.find((d) => d.re.test(mk)) : undefined;
-    if (!ln || !def) {
+    if (!ln || !def || def.skip) {
       skipped++;
       continue;
     }
@@ -191,4 +193,41 @@ export function mapOffers(raw: RawOffer[], home: string, away: string): { offers
     push(r, { kind: 'ou', stat: def.stat, side: s, op: ln.op, line: ln.line });
   }
   return { offers, skipped };
+}
+
+/** Nazwy drużyn z tytułu strony Betclic („0-0 Obstawianie Sassuolo - Napoli | …”) albo z adresu (…/sassuolo-napoli-m123). */
+export function teamsFromPage(title: string, url: string): { home: string; away: string } | null {
+  const t = title.match(/Obstawianie\s+(.+?)\s+-\s+(.+?)\s*\|/);
+  if (t) return { home: t[1].trim(), away: t[2].trim() };
+  const m = url.match(/\/([a-z0-9-]+)-m\d+/);
+  if (!m) return null;
+  const parts = m[1].split('-');
+  if (parts.length < 2) return null;
+  // bez tytułu nie wiadomo, gdzie kończy się nazwa gospodarzy – dzielimy w połowie (dopasowanie i tak sprawdza podobieństwo)
+  const k = Math.ceil(parts.length / 2);
+  return { home: parts.slice(0, k).join(' '), away: parts.slice(k).join(' ') };
+}
+
+/** Jak bardzo para drużyn z Betclic pasuje do pary z ESPN (0 = wcale). Obie nazwy muszą się zgadzać. */
+export function pairScore(bh: string, ba: string, home: string, away: string): number {
+  const a = similarity(bh, home);
+  const b = similarity(ba, away);
+  return a >= 3 && b >= 3 ? a + b : 0;
+}
+
+/** Jeden zakład z Betclic wyceniony modelem (strona „Okazje”). */
+export interface OkazjaRow {
+  fixtureId: number;
+  match: string;
+  kickoff: string;
+  league: string;
+  marketId: string;
+  market: string;
+  label: string;
+  odds: number;
+  p: number;
+  fair: number;
+  ev: number;
+  kelly: number;
+  hit: number | null;
 }

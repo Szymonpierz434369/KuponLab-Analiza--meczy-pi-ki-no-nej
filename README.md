@@ -115,3 +115,7 @@ Graj odpowiedzialnie, tylko u legalnych bukmacherów i za kwoty, które możesz 
 ## Kursy z Betclic
 
 Na stronie meczu jest karta „Kursy z Betclic”. Otwórz mecz na betclic.pl, wejdź w zakładkę (np. „Statystyki” albo „Gole”), skopiuj całą stronę (Ctrl+A, Ctrl+C) i wklej ją do karty. Kolejne zakładki można doklejać. Aplikacja rozpoznaje: 1X2, podwójną szansę, BTTS, gole (mecz i drużyny), rożne, kartki (żółte + czerwone), czerwoną kartkę, strzały, strzały celne i faule – dowolne linie .5. Dla każdego zakładu pokazuje kurs fair (1 ÷ szansa modelu), przewagę (szansa × kurs − 1) i trafność w historii obu drużyn, z uwzględnieniem średniej kartek sędziego, jeśli ją wpisano. Aplikacja tylko czyta wklejony tekst – niczego nie pobiera z Betclic i nie obstawia.
+
+### Wtyczka do Chrome/Edge i zakładka „Okazje”
+
+Folder `wtyczka` to rozszerzenie przeglądarki (instalacja: `wtyczka/INSTRUKCJA.txt`). Na stronie meczu w Betclic dodaje przycisk „Wyślij do Kursora”: po kliknięciu przełącza zakładki Wynik, Gole i Statystyki, zbiera kursy i wysyła je do Kursora na `localhost:3000` (endpoint `POST /api/betclic`, wymaga nagłówka `x-kursor`). Kursor sam dopasowuje mecz do terminarza ESPN na 7 dni. Zakładka „Okazje” zbiera zakłady ze wszystkich wysłanych meczów, które się jeszcze nie zaczęły, z kursem powyżej fair według modelu. Wtyczka działa tylko po kliknięciu i tylko na otwartej stronie – nie przegląda Betclic sama i niczego nie obstawia.

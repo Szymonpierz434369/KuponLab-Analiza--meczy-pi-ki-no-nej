@@ -1,0 +1,16 @@
+{
+  "manifest_version": 3,
+  "name": "Kursor – kursy z Betclic",
+  "version": "1.0.0",
+  "description": "Przycisk „Wyślij do Kursora” na stronie meczu w Betclic. Zbiera kursy z otwartej strony i przekazuje je do aplikacji Kursor na tym komputerze. Nic nie obstawia.",
+  "icons": { "16": "icon16.png", "48": "icon48.png", "128": "icon128.png" },
+  "content_scripts": [
+    {
+      "matches": ["https://www.betclic.pl/*", "https://betclic.pl/*"],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ],
+  "background": { "service_worker": "background.js" },
+  "host_permissions": ["http://localhost:3000/*"]
+}

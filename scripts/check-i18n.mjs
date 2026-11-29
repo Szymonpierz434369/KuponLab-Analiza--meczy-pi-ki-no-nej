@@ -24,7 +24,7 @@ extra.push('Wynik', 'Bramki', 'Rożne', 'Kartki', 'Strzały celne', 'Strzały', 
 extra.push('wygrany', 'przegrany', 'w toku', 'zwrot', 'Łączę się', 'Pobieram dane meczu', 'Sprawdzam siłę rywali z ostatnich meczów', 'Liczę model', 'Pobieram listy meczów', 'Liczę typy dla nowych meczów', 'Gotowe');
 // t() z warunkiem (dwa warianty tekstu) i etykiety menu
 extra.push(
-  'Mecze', 'Skuteczność', 'Dziennik', 'Kupon',
+  'Mecze', 'Skuteczność', 'Okazje', 'Dziennik', 'Kupon',
   'Jeden mecz już się zaczął albo zakończył ({list}). Usuń go z kuponu.',
   '{n} mecze już się zaczęły albo zakończyły ({list}). Usuń je z kuponu.',
   '{a} i {b} z jednego meczu wchodzą razem o {n}% częściej, niż wynika z mnożenia szans. Bukmacher zwykle to wie i w kreatorze zakładów obniża za to kurs.',

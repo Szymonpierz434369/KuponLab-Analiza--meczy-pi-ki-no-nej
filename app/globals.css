@@ -346,6 +346,13 @@ details summary { color: var(--muted); cursor: pointer; transition: color 0.18s;
 details summary:hover { color: var(--fg); }
 details[open] > *:not(summary) { animation: rise 0.35s var(--ease) both; }
 
+/* Wąskie okno / tablet: menu z pięcioma pozycjami musi się zmieścić obok logo i języka */
+@media (max-width: 900px) {
+  .topbar .wrap { gap: 12px; }
+  .nav { min-width: 0; overflow-x: auto; scrollbar-width: none; }
+  .nav a { padding: 6px 10px; font-size: 0.85rem; }
+}
+
 /* Telefon */
 @media (max-width: 560px) {
   .topbar .wrap { gap: 8px; height: 56px; }

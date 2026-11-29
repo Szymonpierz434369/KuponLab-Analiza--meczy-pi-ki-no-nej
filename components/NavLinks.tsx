@@ -7,6 +7,7 @@ import { useT } from './LangProvider';
 const LINKS = [
   { href: '/', label: 'Mecze' },
   { href: '/skutecznosc', label: 'Skuteczność' },
+  { href: '/okazje', label: 'Okazje' },
   { href: '/dziennik', label: 'Dziennik' },
 ];
 

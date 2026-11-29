@@ -1,0 +1,18 @@
+WTYCZKA KURSORA DO BETCLIC – instalacja (Chrome albo Edge, raz na komputer)
+
+1. Otwórz w przeglądarce adres:
+   - Chrome:  chrome://extensions
+   - Edge:    edge://extensions
+2. Włącz „Tryb dewelopera” (przełącznik u góry po prawej w Chrome, po lewej w Edge).
+3. Kliknij „Załaduj rozpakowane” i wskaż TEN folder („wtyczka” w folderze Kursora).
+4. Gotowe. Wtyczka nazywa się „Kursor – kursy z Betclic”.
+
+Jak używać:
+- Uruchom Kursor (plik KuponLab) – wtyczka wysyła kursy do aplikacji na tym komputerze.
+- Otwórz mecz na betclic.pl. W prawym dolnym rogu pojawi się zielony przycisk „Wyślij do Kursora”.
+- Kliknij go. Wtyczka sama przełączy zakładki Wynik, Gole i Statystyki, zbierze kursy i wyśle je do Kursora
+  (trwa to kilka sekund – nie klikaj w tym czasie na stronie).
+- Najlepsze zakłady ze wszystkich wysłanych meczów zobaczysz w Kursorze w zakładce „Okazje”.
+
+Wtyczka działa tylko po Twoim kliknięciu, tylko na stronie, którą masz otwartą. Niczego nie obstawia
+i nie loguje się nigdzie. Kursy przed meczem się zmieniają – wyślij je ponownie tuż przed obstawieniem.
