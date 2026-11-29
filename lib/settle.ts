@@ -34,11 +34,28 @@ export function settleMarket(id: string, T: ApiFixture): boolean | null {
     case '12': return gh !== ga;
     case 'btts': return gh > 0 && ga > 0;
     case 'btts-no': return !(gh > 0 && ga > 0);
-    case 'red': {
+    case 'red':
+    case 'red-no': {
       const r = stat('red', 't');
-      return r === null ? null : r > 0;
+      return r === null ? null : (r > 0) === (id === 'red');
     }
   }
+  // Ogólny zapis linii (także z ofert Betclic): [h|a]<stat>-<o|u><linia>, np. „hk-u2.5”, „sh-o24.5”
+  const g = id.match(/^(h|a)?(c|k|y|s|sh|f)-(o|u)\d+\.5$/);
+  if (g) {
+    const side: Side = (g[1] as Side) ?? 't';
+    const op = g[3] as 'o' | 'u';
+    if (g[2] === 'k') {
+      const y = stat('yellow', side);
+      const r = stat('red', side);
+      return cmp(y === null || r === null ? null : y + r, op);
+    }
+    const key = ({ c: 'corners', y: 'yellow', s: 'sot', sh: 'shots', f: 'fouls' } as const)[g[2] as 'c' | 'y' | 's' | 'sh' | 'f'];
+    return cmp(stat(key, side), op);
+  }
+  const gl = id.match(/^(?:(h|a)-)?(o|u)\d+\.5$/);
+  if (gl) return cmp(gl[1] === 'h' ? gh : gl[1] === 'a' ? ga : tot, gl[2] as 'o' | 'u');
+  if (/^ht-(o|u)\d+\.5$/.test(id)) return hh === null || ha === null ? null : cmp(hh + ha, id[3] as 'o' | 'u');
   const prefix = id.replace(/\d+\.5$/, '');
   const rules: Record<string, () => boolean | null> = {
     o: () => cmp(tot, 'o'),

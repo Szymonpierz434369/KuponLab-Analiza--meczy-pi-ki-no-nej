@@ -426,3 +426,108 @@ export function familyOf(id: string): string {
   if (map[p]) return map[p];
   return p.replace(/-o$/, '-over').replace(/-u$/, '-under');
 }
+
+// ---------------------------------------------------------------------------
+// Wycena dowolnej oferty bukmachera (np. z Betclic) tym samym modelem:
+// dowolna linia powyżej/poniżej dla goli, rożnych, kartek, strzałów i fauli.
+// ---------------------------------------------------------------------------
+
+/** Statystyka oferty: g = gole, ht = gole w 1. połowie, c = rożne, k = kartki (żółte + czerwone), s = strzały celne, sh = strzały, f = faule */
+export type OfferStat = 'g' | 'ht' | 'c' | 'k' | 's' | 'sh' | 'f';
+
+export type OfferSpec =
+  | { kind: 'ou'; stat: OfferStat; side: 't' | 'h' | 'a'; op: 'o' | 'u'; line: number }
+  | { kind: 'res'; pick: '1' | 'X' | '2' | '1X' | 'X2' | '12' }
+  | { kind: 'btts'; yes: boolean }
+  | { kind: 'red'; yes: boolean };
+
+/** Id zgodne z resztą aplikacji (kupon, dziennik, rozliczanie), np. „c-o8.5”, „hk-u2.5”, „o2.5”. */
+export function offerId(s: OfferSpec): string {
+  if (s.kind === 'res') return s.pick;
+  if (s.kind === 'btts') return s.yes ? 'btts' : 'btts-no';
+  if (s.kind === 'red') return s.yes ? 'red' : 'red-no';
+  const ou = `${s.op}${s.line}`;
+  if (s.stat === 'g') return s.side === 't' ? ou : `${s.side}-${ou}`;
+  if (s.stat === 'ht') return `ht-${ou}`;
+  return `${s.side === 't' ? '' : s.side}${s.stat}-${ou}`;
+}
+
+/** Szansa modelu i trafność w historii obu drużyn dla oferty. null = model tego nie liczy (np. brak statystyk). */
+export function priceOffer(H: TeamSummary, A: TeamSummary, m: ModelOutput, s: OfferSpec): { p: number; hit: number | null; n: number } | null {
+  const D = MODEL_CFG.dispersion;
+  const lh = m.lambda.home;
+  const la = m.lambda.away;
+  let p: number;
+  let pred: Pred;
+
+  if (s.kind === 'res') {
+    const o = m.outcome;
+    const map = { '1': o.home, X: o.draw, '2': o.away, '1X': o.home + o.draw, X2: o.draw + o.away, '12': o.home + o.away };
+    p = map[s.pick];
+    const r = s.pick;
+    pred = (v) => (r === '1' ? v.hg > v.ag : r === 'X' ? v.hg === v.ag : r === '2' ? v.hg < v.ag : r === '1X' ? v.hg >= v.ag : r === 'X2' ? v.hg <= v.ag : v.hg !== v.ag);
+  } else if (s.kind === 'btts') {
+    // tak samo jak w buildModel: macierz wyników 0..10
+    let all = 0, both = 0;
+    for (let i = 0; i <= 10; i++) for (let j = 0; j <= 10; j++) {
+      const q = poissonPmf(i, lh) * poissonPmf(j, la);
+      all += q;
+      if (i > 0 && j > 0) both += q;
+    }
+    p = s.yes ? both / all : 1 - both / all;
+    pred = (v) => (v.hg > 0 && v.ag > 0) === s.yes;
+  } else if (s.kind === 'red') {
+    const yes = 1 - Math.exp(-m.expected.red.total);
+    p = s.yes ? yes : 1 - yes;
+    pred = (v) => {
+      const r = sumStat(v, 'red');
+      return r === null ? null : r > 0 === s.yes;
+    };
+  } else {
+    const { stat, side, op, line } = s;
+    if (Number.isInteger(line)) return null; // linie azjatyckie (zwrot przy równej liczbie) – pomijamy
+    const pick = (e: { home: number; away: number; total: number }) => (side === 'h' ? e.home : side === 'a' ? e.away : e.total);
+    let over: number;
+    let value: (v: View) => number | null;
+    if (stat === 'g') {
+      over = pOver(line, side === 'h' ? lh : side === 'a' ? la : lh + la);
+      value = (v) => (side === 'h' ? v.hg : side === 'a' ? v.ag : v.hg + v.ag);
+    } else if (stat === 'ht') {
+      if (side !== 't') return null;
+      over = pOver(line, (lh + la) * m.htShare);
+      value = (v) => (v.hht === null || v.aht === null ? null : v.hht + v.aht);
+    } else {
+      const e = m.expected;
+      const statOk = H.stats.corners.n >= 3 && A.stats.corners.n >= 3;
+      if (!statOk) return null;
+      if (stat === 'f' && (H.stats.fouls.n < 3 || A.stats.fouls.n < 3)) return null;
+      const one = (key: StatKey) => (v: View) => (side === 't' ? sumStat(v, key) : sideStat(v, side, key));
+      if (stat === 'k') {
+        // Kartki u bukmachera: żółte i czerwone razem
+        over = nbOver(line, pick(e.yellow) + pick(e.red), D.yellow);
+        value = (v) => {
+          const y = one('yellow')(v);
+          const r = one('red')(v);
+          return y === null || r === null ? null : y + r;
+        };
+      } else {
+        const key = ({ c: 'corners', s: 'sot', sh: 'shots', f: 'fouls' } as const)[stat];
+        over = nbOver(line, pick(e[key]), D[key]);
+        value = one(key);
+      }
+    }
+    p = op === 'o' ? over : 1 - over;
+    pred = (v) => {
+      const x = value(v);
+      return x === null ? null : op === 'o' ? x > line : x < line;
+    };
+  }
+
+  p = calibrate(familyOf(offerId(s)), Math.min(0.999, Math.max(0.001, p)));
+  const hh = hits(H.matches, viewHome, pred);
+  const ha = hits(A.matches, viewAway, pred);
+  const n = hh[1] + ha[1];
+  let hit: number | null = null;
+  if (n >= 8) hit = MODEL_CFG.histDecay < 1 && hh[3] + ha[3] > 0 ? (hh[2] + ha[2]) / (hh[3] + ha[3]) : (hh[0] + ha[0]) / n;
+  return { p, hit, n };
+}

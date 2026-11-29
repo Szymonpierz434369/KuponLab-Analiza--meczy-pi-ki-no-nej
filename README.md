@@ -111,3 +111,7 @@ lib/
 Gdy aplikacja ma trafić do innych osób: licencjonowane źródło danych (np. API-Football w planie płatnym, które obejmuje też Ekstraklasę i xG), baza w Supabase (zamiast pliku SQLite, wystarczy przepisać `lib/db.ts`), cykliczne pobieranie danych w tle, konta użytkowników i hosting na Vercel.
 
 Graj odpowiedzialnie, tylko u legalnych bukmacherów i za kwoty, które możesz stracić. 18+.
+
+## Kursy z Betclic
+
+Na stronie meczu jest karta „Kursy z Betclic”. Otwórz mecz na betclic.pl, wejdź w zakładkę (np. „Statystyki” albo „Gole”), skopiuj całą stronę (Ctrl+A, Ctrl+C) i wklej ją do karty. Kolejne zakładki można doklejać. Aplikacja rozpoznaje: 1X2, podwójną szansę, BTTS, gole (mecz i drużyny), rożne, kartki (żółte + czerwone), czerwoną kartkę, strzały, strzały celne i faule – dowolne linie .5. Dla każdego zakładu pokazuje kurs fair (1 ÷ szansa modelu), przewagę (szansa × kurs − 1) i trafność w historii obu drużyn, z uwzględnieniem średniej kartek sędziego, jeśli ją wpisano. Aplikacja tylko czyta wklejony tekst – niczego nie pobiera z Betclic i nie obstawia.

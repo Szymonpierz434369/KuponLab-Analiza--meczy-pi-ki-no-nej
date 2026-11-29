@@ -1,6 +1,6 @@
 // Szybki test modelu na wymyślonych danych (bez API): npm run test:model
 import { summarize, toTeamMatch } from '../lib/stats.ts';
-import { buildModel, hitRate, nbOver, poissonPmf, pOver } from '../lib/model.ts';
+import { buildModel, hitRate, nbOver, offerId, poissonPmf, pOver, priceOffer, type OfferSpec } from '../lib/model.ts';
 import type { ApiFixture } from '../lib/types.ts';
 
 function fake(id: number, homeId: number, awayId: number, gh: number, ga: number, st: [number, number, number, number, number][]): ApiFixture {
@@ -55,6 +55,21 @@ check('Kartki null liczone jako 0', hs.stats.red.n === 10 && hs.stats.red.avgFor
 check('Over i Under 2.5 sumują się do 1', Math.abs(markets.find((m) => m.id === 'o2.5')!.p + markets.find((m) => m.id === 'u2.5')!.p - 1) < 1e-9);
 const c95 = markets.find((m) => m.id === 'c-o9.5')!;
 check('Skuteczność rożnych policzona z 10+10 meczów', c95.hitHome![1] === 10 && c95.hitAway![1] === 10);
+
+// Wycena ofert bukmachera (Betclic) musi dawać to samo co wbudowane zdarzenia dla tych samych linii
+const same = (spec: OfferSpec) => {
+  const m = markets.find((x) => x.id === offerId(spec))!;
+  const pr = priceOffer(hs, as, model, spec)!;
+  return Math.abs(m.p - pr.p) < 1e-9 && (hitRate(m) === null || Math.abs(hitRate(m)! - pr.hit!) < 1e-9);
+};
+check('Oferta: gole powyżej 2.5 = model', same({ kind: 'ou', stat: 'g', side: 't', op: 'o', line: 2.5 }));
+check('Oferta: rożne poniżej 9.5 = model', same({ kind: 'ou', stat: 'c', side: 't', op: 'u', line: 9.5 }));
+check('Oferta: rożne gospodarzy powyżej 4.5 = model', same({ kind: 'ou', stat: 'c', side: 'h', op: 'o', line: 4.5 }));
+check('Oferta: 1X i BTTS = model', same({ kind: 'res', pick: '1X' }) && same({ kind: 'btts', yes: true }));
+const k35 = priceOffer(hs, as, model, { kind: 'ou', stat: 'k', side: 't', op: 'o', line: 3.5 })!;
+const y35 = markets.find((x) => x.id === 'y-o3.5')!;
+check('Kartki (żółte + czerwone) ≥ same żółte', k35.p >= y35.p - 1e-9);
+check('Linia azjatycka pominięta', priceOffer(hs, as, model, { kind: 'ou', stat: 'g', side: 't', op: 'o', line: 2 }) === null);
 
 console.log('\nOczekiwane gole:', model.lambda.home.toFixed(2), ':', model.lambda.away.toFixed(2));
 console.log('1X2:', [model.outcome.home, model.outcome.draw, model.outcome.away].map((x) => (x * 100).toFixed(1) + '%').join(' / '));

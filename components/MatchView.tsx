@@ -6,6 +6,7 @@ import { compactForAi } from '@/lib/aiContext';
 import { buildModel, hitRate, type Market, type MarketGroup, type RefereeInput } from '@/lib/model';
 import { STAT_LABELS, type StatKey, type TeamSummary } from '@/lib/stats';
 import AiChat from './AiChat';
+import BetclicCard from './BetclicCard';
 import { useCoupon } from './CouponProvider';
 import { useT } from './LangProvider';
 
@@ -182,6 +183,8 @@ function Analysis({ a: base }: { a: MatchAnalysis }) {
       {model.dataWarning && <div className="warn small">{t(model.dataWarning)}</div>}
 
       <RefereeCard a={base} y={refY} f={refF} onChange={saveRef} />
+
+      <BetclicCard a={a} />
 
       <section className="card stack">
         <div className="card-head">
