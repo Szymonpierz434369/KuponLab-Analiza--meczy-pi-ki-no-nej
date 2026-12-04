@@ -217,6 +217,8 @@ export function pairScore(bh: string, ba: string, home: string, away: string): n
 
 /** Jeden zakład z Betclic wyceniony modelem (strona „Okazje”). */
 export interface OkazjaRow {
+  /** nazwa typu w modelu (np. „Rożne powyżej 8.5”) */
+  modelLabel: string;
   fixtureId: number;
   match: string;
   kickoff: string;
@@ -230,4 +232,14 @@ export interface OkazjaRow {
   ev: number;
   kelly: number;
   hit: number | null;
+}
+
+/**
+ * Id zakładów Betclic, którym odpowiada typ modelu. Kartki u bukmachera to żółte + czerwone, więc
+ * „żółte powyżej X” z modelu pokrywa się z „kartki powyżej X” (wchodzi zawsze, gdy wejdzie typ modelu).
+ */
+export function betclicIdsFor(pickId: string): string[] {
+  const y = pickId.match(/^(h|a)?y-o(\d+\.5)$/);
+  if (y) return [`${y[1] ?? ''}k-o${y[2]}`];
+  return [pickId];
 }

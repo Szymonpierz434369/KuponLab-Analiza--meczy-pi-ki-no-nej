@@ -1,5 +1,5 @@
 import { buildAnalysis } from '@/lib/analysis';
-import { mapOffers, parseBetclicText, type OkazjaRow } from '@/lib/betclic';
+import { betclicIdsFor, mapOffers, parseBetclicText, type OkazjaRow } from '@/lib/betclic';
 import { betclicUpcoming } from '@/lib/db';
 import { buildModel, offerId, priceOffer } from '@/lib/model';
 import { pool } from '@/lib/espn';
@@ -9,8 +9,8 @@ export const dynamic = 'force-dynamic';
 
 
 /**
- * Wszystkie mecze z kursami z Betclic (wysłanymi wtyczką), które się jeszcze nie zaczęły:
- * każdy zakład wyceniony modelem. Body: { referees: { [fixtureId]: { y?: string, f?: string } } }
+ * Mecze z kursami z Betclic (wysłanymi wtyczką), które się jeszcze nie zaczęły: „Typy z najwyższą
+ * zgodnością” modelu, które da się zagrać na Betclic, z kursem Betclic. Body: { referees: { [fixtureId]: { y?: string, f?: string } } }
  * – średnie sędziego wpisane na stronach meczów (trzymane w przeglądarce).
  */
 export async function POST(req: Request) {
@@ -24,7 +24,7 @@ export async function POST(req: Request) {
   };
 
   const saved = betclicUpcoming();
-  const matches: { fixtureId: number; match: string; kickoff: string; fetchedAt: number; url: string; error?: string; rows: number }[] = [];
+  const matches: { fixtureId: number; match: string; kickoff: string; fetchedAt: number; url: string; error?: string; picks: number; missing: string[] }[] = [];
   const rows: OkazjaRow[] = [];
 
   await pool(saved, 2, async (s) => {
@@ -34,13 +34,22 @@ export async function POST(req: Request) {
       const referee = { yellow: num(ref.y), fouls: num(ref.f) };
       if (referee.yellow || referee.fouls) a = { ...a, ...buildModel(a.home, a.away, { referee }) };
       const { offers } = mapOffers(parseBetclicText(s.text), a.home.team.name, a.away.team.name);
-      let n = 0;
-      for (const o of offers) {
+      const byId = new Map(offers.map((o) => [offerId(o.spec), o]));
+      const missing: string[] = [];
+      for (const pid of a.picks) {
+        const m = a.markets.find((x) => x.id === pid);
+        if (!m) continue;
+        const o = betclicIdsFor(pid).map((id) => byId.get(id)).find(Boolean);
+        if (!o) {
+          missing.push(m.label);
+          continue;
+        }
+        // szansa liczona dla zakładu dokładnie w wersji Betclic (np. kartki: żółte + czerwone)
         const pr = priceOffer(a.home, a.away, a.model, o.spec);
         if (!pr) continue;
-        n++;
         const ev = pr.p * o.odds - 1;
         rows.push({
+          modelLabel: m.label,
           fixtureId: s.fixtureId,
           match: s.match,
           kickoff: s.kickoff,
@@ -56,9 +65,9 @@ export async function POST(req: Request) {
           hit: pr.hit,
         });
       }
-      matches.push({ fixtureId: s.fixtureId, match: s.match, kickoff: s.kickoff, fetchedAt: s.fetchedAt, url: s.url, rows: n });
+      matches.push({ fixtureId: s.fixtureId, match: s.match, kickoff: s.kickoff, fetchedAt: s.fetchedAt, url: s.url, picks: a.picks.length, missing });
     } catch (e) {
-      matches.push({ fixtureId: s.fixtureId, match: s.match, kickoff: s.kickoff, fetchedAt: s.fetchedAt, url: s.url, rows: 0, error: (e as Error).message });
+      matches.push({ fixtureId: s.fixtureId, match: s.match, kickoff: s.kickoff, fetchedAt: s.fetchedAt, url: s.url, picks: 0, missing: [], error: (e as Error).message });
     }
   });
 

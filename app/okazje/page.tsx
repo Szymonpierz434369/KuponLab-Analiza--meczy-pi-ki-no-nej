@@ -5,29 +5,26 @@ import type { OkazjaRow } from '@/lib/betclic';
 import { useCoupon } from '@/components/CouponProvider';
 import { useT } from '@/components/LangProvider';
 
-type Sort = 'balance' | 'p' | 'ev';
 interface MatchInfo {
   fixtureId: number;
   match: string;
   kickoff: string;
   fetchedAt: number;
   url: string;
-  rows: number;
+  picks: number;
+  missing: string[];
   error?: string;
 }
 
 const pct = (x: number) => `${Math.round(x * 100)}%`;
 
-/** Okazje z Betclic: zakłady ze wszystkich meczów wysłanych wtyczką, z kursem powyżej fair według modelu. */
+/** „Typy z najwyższą zgodnością” ze wszystkich meczów wysłanych wtyczką, które są na Betclic, z kursem Betclic od progu (domyślnie 1,20). */
 export default function OkazjePage() {
   const t = useT();
   const { add, remove, has } = useCoupon();
   const [data, setData] = useState<{ matches: MatchInfo[]; rows: OkazjaRow[] } | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [minP, setMinP] = useState('60');
-  const [onlyValue, setOnlyValue] = useState(true);
-  const [perMatch, setPerMatch] = useState('3');
-  const [sort, setSort] = useState<Sort>('balance');
+  const [minOdds, setMinOdds] = useState('1,20');
 
   useEffect(() => {
     // średnie sędziów wpisane na stronach meczów
@@ -48,30 +45,23 @@ export default function OkazjePage() {
   const fmt = (iso: string | number) =>
     new Intl.DateTimeFormat(t.locale, { timeZone: 'Europe/Warsaw', weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).format(new Date(iso));
 
-  const shown = useMemo(() => {
-    if (!data) return [];
-    const minPn = Math.min(95, Math.max(0, parseFloat(minP.replace(',', '.')) || 0)) / 100;
-    const cap = Math.max(1, parseInt(perMatch, 10) || 99);
-    const key = (r: OkazjaRow) => (sort === 'p' ? r.p : sort === 'ev' ? r.ev : r.kelly);
-    const sorted = data.rows.filter((r) => r.p >= minPn && (!onlyValue || r.ev > 0)).sort((x, y) => key(y) - key(x));
-    const count = new Map<number, number>();
-    return sorted.filter((r) => {
-      const c = count.get(r.fixtureId) ?? 0;
-      if (c >= cap) return false;
-      count.set(r.fixtureId, c + 1);
-      return true;
-    });
-  }, [data, minP, onlyValue, perMatch, sort]);
+  const minO = parseFloat(minOdds.replace(',', '.')) || 1;
+  const shown = useMemo(
+    () => (data?.rows ?? []).filter((r) => r.odds >= minO - 1e-9).sort((x, y) => y.p - x.p),
+    [data, minO],
+  );
+  const tooLow = (data?.rows.length ?? 0) - shown.length;
+  const missing = (data?.matches ?? []).reduce((n, m) => n + m.missing.length, 0);
 
   return (
     <div className="stack">
       <section className="card stack">
         <div className="card-head" style={{ marginBottom: 0 }}>
-          <h1 style={{ margin: 0 }}>{t('Okazje z Betclic')}</h1>
+          <h1 style={{ margin: 0 }}>{t('Typy z najwyższą zgodnością na Betclic')}</h1>
           <span className="tiny muted">{data ? t('{n} meczów z kursami', { n: data.matches.length }) : t('Liczę…')}</span>
         </div>
         <p className="small muted" style={{ margin: 0 }}>
-          {t('Zakłady ze wszystkich meczów, które wysłałeś wtyczką z Betclic, z kursem wyższym niż kurs fair według modelu. Średnie sędziów wpisane na stronach meczów są uwzględnione. Kursy się zmieniają – przed meczem wyślij je ponownie.')}
+          {t('Typy z najwyższą zgodnością ze wszystkich meczów, które wysłałeś wtyczką z Betclic – tylko te, które można zagrać na Betclic, z kursem Betclic od wybranego progu. Średnie sędziów wpisane na stronach meczów są uwzględnione. Kursy się zmieniają – przed meczem wyślij je ponownie.')}
         </p>
       </section>
 
@@ -92,25 +82,17 @@ export default function OkazjePage() {
         <>
           <section className="card stack">
             <div className="row small" style={{ flexWrap: 'wrap', gap: 10 }}>
-              <label htmlFor="ok-minp">{t('Min. szansa modelu')}</label>
-              <input id="ok-minp" inputMode="decimal" className="odds" value={minP} onChange={(e) => setMinP(e.target.value)} />
-              <span className="muted">%</span>
-              <label htmlFor="ok-per">{t('Najwyżej z jednego meczu')}</label>
-              <input id="ok-per" inputMode="numeric" className="odds" value={perMatch} onChange={(e) => setPerMatch(e.target.value)} />
-              <label className="row" style={{ gap: 6 }}>
-                <input type="checkbox" checked={onlyValue} onChange={(e) => setOnlyValue(e.target.checked)} />
-                {t('tylko kurs powyżej fair')}
-              </label>
-              <label htmlFor="ok-sort">{t('Kolejność')}</label>
-              <select id="ok-sort" value={sort} onChange={(e) => setSort(e.target.value as Sort)}>
-                <option value="balance">{t('szansa i przewaga razem')}</option>
-                <option value="p">{t('najwyższa szansa')}</option>
-                <option value="ev">{t('największa przewaga')}</option>
-              </select>
+              <label htmlFor="ok-odds">{t('Kurs Betclic od')}</label>
+              <input id="ok-odds" inputMode="decimal" className="odds" value={minOdds} onChange={(e) => setMinOdds(e.target.value)} />
+              <span className="tiny muted">
+                {t('{n} typów z kursem od progu', { n: shown.length })}
+                {tooLow > 0 ? ` · ${t('{n} z niższym kursem ukrytych', { n: tooLow })}` : ''}
+                {missing > 0 ? ` · ${t('{n} typów nie ma na Betclic', { n: missing })}` : ''}
+              </span>
             </div>
             {shown.length === 0 ? (
               <p className="small muted" style={{ margin: 0 }}>
-                {t('Żaden wczytany kurs nie spełnia warunków. Obniż minimalną szansę albo wyłącz filtr „tylko kurs powyżej fair”.')}
+                {t('Żaden typ z najwyższą zgodnością nie ma na Betclic kursu od tego progu. Obniż próg albo wyślij kursy kolejnych meczów.')}
               </p>
             ) : (
               <div className="tbl-wrap">
@@ -118,7 +100,7 @@ export default function OkazjePage() {
                   <thead>
                     <tr>
                       <th className="l">{t('Mecz')}</th>
-                      <th className="l">{t('Zakład na Betclic')}</th>
+                      <th className="l">{t('Typ')}</th>
                       <th>{t('Kurs')}</th>
                       <th>{t('Kurs fair')}</th>
                       <th>{t('Szansa')}</th>
@@ -137,8 +119,8 @@ export default function OkazjePage() {
                             <div className="tiny muted">{fmt(r.kickoff)} · {t(r.league)}</div>
                           </td>
                           <td className="l">
-                            <div style={{ fontWeight: 600 }}>{r.label}</div>
-                            <div className="tiny muted">{r.market}</div>
+                            <div style={{ fontWeight: 600 }}>{t(r.modelLabel)}</div>
+                            <div className="tiny muted">Betclic: {r.market} · {r.label}</div>
                           </td>
                           <td style={{ fontWeight: 700 }}>{r.odds.toFixed(2)}</td>
                           <td className="muted">{r.fair.toFixed(2)}</td>
@@ -165,11 +147,9 @@ export default function OkazjePage() {
                 </table>
               </div>
             )}
-            {shown.some((r) => r.ev > 0.3) && (
-              <p className="tiny muted" style={{ margin: 0 }}>
-                {t('Przewaga powyżej 30% przed meczem zdarza się rzadko. Zwykle znaczy, że model czegoś nie wie (skład, kontuzje, motywacja, nietypowy sędzia) – sprawdź to, zanim uznasz kurs za okazję.')}
-              </p>
-            )}
+            <p className="tiny muted" style={{ margin: 0 }}>
+              {t('Przewaga = szansa modelu × kurs Betclic − 1. Na minusie znaczy, że według modelu kurs jest niższy od uczciwego – typ jest pewny, ale słabo płatny.')}
+            </p>
           </section>
 
           <section className="card stack">
@@ -184,7 +164,11 @@ export default function OkazjePage() {
                         <div className="tiny muted">{fmt(m.kickoff)}</div>
                       </td>
                       <td className="l small muted">
-                        {m.error ? t('Nie udało się policzyć: {e}', { e: t(m.error) }) : t('{n} zakładów wycenionych', { n: m.rows })}
+                        {m.error
+                          ? t('Nie udało się policzyć: {e}', { e: t(m.error) })
+                          : m.missing.length
+                            ? t('{n} typów modelu, brak na Betclic: {list}', { n: m.picks, list: m.missing.map((x) => t(x)).join(', ') })
+                            : t('{n} typów modelu, wszystkie są na Betclic', { n: m.picks })}
                       </td>
                       <td className="small muted">{t('kursy z {time}', { time: fmt(m.fetchedAt) })}</td>
                       <td>
