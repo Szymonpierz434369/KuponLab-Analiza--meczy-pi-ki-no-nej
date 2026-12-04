@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import type { OkazjaRow } from '@/lib/betclic';
 import { useCoupon } from '@/components/CouponProvider';
 import { useT } from '@/components/LangProvider';
+import ValueBets from '@/components/ValueBets';
 
 interface MatchInfo {
   fixtureId: number;
@@ -22,7 +23,7 @@ const pct = (x: number) => `${Math.round(x * 100)}%`;
 export default function OkazjePage() {
   const t = useT();
   const { add, remove, has } = useCoupon();
-  const [data, setData] = useState<{ matches: MatchInfo[]; rows: OkazjaRow[] } | null>(null);
+  const [data, setData] = useState<{ matches: MatchInfo[]; rows: OkazjaRow[]; value: OkazjaRow[] } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [minOdds, setMinOdds] = useState('1,20');
 
@@ -151,6 +152,8 @@ export default function OkazjePage() {
               {t('Przewaga = szansa modelu × kurs Betclic − 1. Na minusie znaczy, że według modelu kurs jest niższy od uczciwego – typ jest pewny, ale słabo płatny.')}
             </p>
           </section>
+
+          <ValueBets rows={data.value} />
 
           <section className="card stack">
             <h2 style={{ margin: 0 }}>{t('Mecze z kursami')}</h2>

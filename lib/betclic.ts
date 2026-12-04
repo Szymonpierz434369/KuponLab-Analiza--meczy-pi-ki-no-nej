@@ -96,7 +96,8 @@ const OU_MARKETS: { re: RegExp; stat: OfferStat; team: boolean; skip?: boolean }
   { re: /^liczba goli - 1\. polowa$/, stat: 'ht', team: false },
   { re: /^(gole|liczba goli) - [12]\. polowa$/, stat: 'g', team: false, skip: true },
   { re: /^liczba goli - (.+)$/, stat: 'g', team: true },
-  { re: /^(1\.|pierwsza) polowa.*(gol|bram).*$/, stat: 'ht', team: false },
+  // tylko łączne gole w 1. połowie; „1. połowa Gole - Drużyna” (gole jednej drużyny) model nie liczy
+  { re: /^(1\.|pierwsza) polowa( -)? (gole|liczba goli|bramki)( powyzej\/ponizej)?$/, stat: 'ht', team: false },
   { re: /^rzuty rozne$/, stat: 'c', team: false },
   { re: /^rzuty rozne - (.+)$/, stat: 'c', team: true },
   { re: /^liczba kartek$/, stat: 'k', team: false },

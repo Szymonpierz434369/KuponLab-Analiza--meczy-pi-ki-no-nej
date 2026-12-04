@@ -433,4 +433,6 @@ export const ES: Record<string, string> = {
   "Przewaga = szansa modelu × kurs Betclic − 1. Na minusie znaczy, że według modelu kurs jest niższy od uczciwego – typ jest pewny, ale słabo płatny.": "Ventaja = probabilidad del modelo × cuota de Betclic − 1. En negativo significa que, según el modelo, la cuota es menor que la justa: la apuesta es segura, pero paga poco.",
   "{n} typów modelu, brak na Betclic: {list}": "{n} apuestas del modelo; no están en Betclic: {list}",
   "{n} typów modelu, wszystkie są na Betclic": "{n} apuestas del modelo, todas están en Betclic",
+  "Okazje: kurs Betclic powyżej fair": "Ocasiones: cuota de Betclic por encima de la justa",
+  "Wszystkie zakłady z wysłanych meczów, nie tylko typy z najwyższą zgodnością: tu liczy się to, że Betclic płaci więcej, niż zakład jest wart według modelu.": "Todas las apuestas de los partidos enviados, no solo las de mayor coincidencia: aquí importa que Betclic pague más de lo que vale la apuesta según el modelo.",
 };

@@ -26,6 +26,8 @@ export async function POST(req: Request) {
   const saved = betclicUpcoming();
   const matches: { fixtureId: number; match: string; kickoff: string; fetchedAt: number; url: string; error?: string; picks: number; missing: string[] }[] = [];
   const rows: OkazjaRow[] = [];
+  /** wszystkie zakłady Betclic wycenione modelem (sekcja „Okazje”: kurs powyżej fair) */
+  const value: OkazjaRow[] = [];
 
   await pool(saved, 2, async (s) => {
     try {
@@ -35,6 +37,19 @@ export async function POST(req: Request) {
       if (referee.yellow || referee.fouls) a = { ...a, ...buildModel(a.home, a.away, { referee }) };
       const { offers } = mapOffers(parseBetclicText(s.text), a.home.team.name, a.away.team.name);
       const byId = new Map(offers.map((o) => [offerId(o.spec), o]));
+      const labelOf = new Map(a.markets.map((m) => [m.id, m.label]));
+      for (const o of offers) {
+        const pr = priceOffer(a.home, a.away, a.model, o.spec);
+        if (!pr) continue;
+        const ev = pr.p * o.odds - 1;
+        const id = offerId(o.spec);
+        value.push({
+          modelLabel: labelOf.get(id) ?? `${o.market}: ${o.label}`,
+          fixtureId: s.fixtureId, match: s.match, kickoff: s.kickoff, league: a.fixture.league.name,
+          marketId: id, market: o.market, label: o.label, odds: o.odds,
+          p: pr.p, fair: 1 / pr.p, ev, kelly: ev / (o.odds - 1), hit: pr.hit,
+        });
+      }
       const missing: string[] = [];
       for (const pid of a.picks) {
         const m = a.markets.find((x) => x.id === pid);
@@ -72,5 +87,5 @@ export async function POST(req: Request) {
   });
 
   matches.sort((x, y) => x.kickoff.localeCompare(y.kickoff));
-  return Response.json({ matches, rows });
+  return Response.json({ matches, rows, value });
 }
