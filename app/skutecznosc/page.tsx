@@ -67,6 +67,10 @@ export default function SkutecznoscPage() {
     setLoad({ kind: 'loading', done: 0, total: 1, step: 'Łączę się' });
     (async () => {
       try {
+       // Serwer liczy nowe mecze partiami; po partii wysyła „partial” i pytamy jeszcze raz
+       let base = 0;
+       for (let round = 0; round < 50 && !cancelled; round++) {
+        let partial = false;
         const res = await fetch(`/api/skutecznosc?days=${days}`, { cache: 'no-store' });
         const reader = res.body!.getReader();
         const dec = new TextDecoder();
@@ -81,11 +85,16 @@ export default function SkutecznoscPage() {
             buf = buf.slice(nl + 1);
             if (!line.trim() || cancelled) continue;
             const msg = JSON.parse(line);
-            if (msg.type === 'progress') setLoad({ kind: 'loading', done: msg.done, total: Math.max(1, msg.total), step: msg.step });
+            if (msg.type === 'progress')
+              setLoad({ kind: 'loading', done: msg.step === 'Liczę typy dla nowych meczów' ? base + msg.done : msg.done, total: Math.max(1, msg.step === 'Liczę typy dla nowych meczów' ? base + msg.total : msg.total), step: msg.step });
             if (msg.type === 'result') setLoad({ kind: 'ready', rows: msg.rows });
             if (msg.type === 'error') setLoad({ kind: 'error', message: msg.message });
+            if (msg.type === 'partial') partial = true;
           }
         }
+        if (!partial) break;
+        base += 120;
+       }
       } catch (e) {
         if (!cancelled) setLoad({ kind: 'error', message: (e as Error).message });
       }

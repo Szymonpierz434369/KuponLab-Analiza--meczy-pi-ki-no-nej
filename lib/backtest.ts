@@ -3,7 +3,7 @@ import { getFinishedFull, getFixturesByDate, getOpponentForms, getTeamFinished, 
 import { pool } from './espn';
 import { buildModel, hitRate, MODEL_VERSION } from './model';
 import { settleMarket } from './settle';
-import { attachOpponentFactors, HISTORY_MATCHES, needsOpponentForms, optsForTeam, summarize, toTeamMatch } from './stats';
+import { attachOpponentFactors, HISTORY_MATCHES, MODEL_MATCHES, needsOpponentForms, optsForTeam, summarize, toTeamMatch } from './stats';
 import type { ApiFixture } from './types';
 
 // Test wsteczny: dla rozegranych meczów liczymy typy tak, jak aplikacja pokazałaby je przed
@@ -60,18 +60,20 @@ async function analyse(fx: ApiFixture): Promise<BacktestRow> {
     getTeamFinished(T.teams.home.id, season, before),
     getTeamFinished(T.teams.away.id, season, before),
   ]);
-  const hl = hAll.slice(0, HISTORY_MATCHES);
-  const al = aAll.slice(0, HISTORY_MATCHES);
+  const hl = hAll.slice(0, MODEL_MATCHES);
+  const al = aAll.slice(0, MODEL_MATCHES);
   const full = await getFinishedFull([...new Set([...hl, ...al].map((f) => f.fixture.id))]);
-  const hm = hl.map((f) => toTeamMatch(full.get(f.fixture.id) ?? f, T.teams.home.id));
-  const am = al.map((f) => toTeamMatch(full.get(f.fixture.id) ?? f, T.teams.away.id));
+  const hLong = hl.map((f) => toTeamMatch(full.get(f.fixture.id) ?? f, T.teams.home.id));
+  const aLong = al.map((f) => toTeamMatch(full.get(f.fixture.id) ?? f, T.teams.away.id));
+  const hm = hLong.slice(0, HISTORY_MATCHES);
+  const am = aLong.slice(0, HISTORY_MATCHES);
   if (needsOpponentForms()) {
     const form = await getOpponentForms([...hm, ...am].map((m) => m.opponentId), season, before);
-    attachOpponentFactors(hm, form);
-    attachOpponentFactors(am, form);
+    attachOpponentFactors(hLong, form);
+    attachOpponentFactors(aLong, form);
   }
-  const H = summarize(T.teams.home, hm, optsForTeam(hm));
-  const A = summarize(T.teams.away, am, optsForTeam(am));
+  const H = summarize(T.teams.home, hm, { ...optsForTeam(hm), refTs: before }, hLong);
+  const A = summarize(T.teams.away, am, { ...optsForTeam(am), refTs: before }, aLong);
   if (Math.min(H.goals.n, A.goals.n) < 6) return base;
 
   const { markets, picks } = buildModel(H, A);
@@ -94,8 +96,13 @@ async function analyse(fx: ApiFixture): Promise<BacktestRow> {
   return base;
 }
 
-/** Przelicza (w razie potrzeby) i zwraca wyniki z ostatnich `days` dni, bez dzisiejszego dnia. */
-export async function runBacktest(days: number, progress: Progress = () => {}): Promise<BacktestRow[]> {
+/**
+ * Przelicza (w razie potrzeby) i zwraca wyniki z ostatnich `days` dni, bez dzisiejszego dnia.
+ * W jednym wywołaniu liczy najwyżej `maxNew` nowych meczów (pamięć serwera zwalnia się dopiero
+ * po zakończeniu zapytania, a przy pełnym przeliczeniu setek meczów aplikacji brakowało pamięci).
+ * `pending` = ile meczów zostało do policzenia w kolejnym wywołaniu.
+ */
+export async function runBacktest(days: number, progress: Progress = () => {}, maxNew = 120): Promise<BacktestRow[] & { pending?: number }> {
   const today = warsawDate();
   const dates = Array.from({ length: days }, (_, i) => shift(today, -(i + 1)));
 
@@ -120,9 +127,11 @@ export async function runBacktest(days: number, progress: Progress = () => {}): 
     else todo.push(f);
   }
 
+  const now = todo.slice(0, maxNew);
+  const pending = todo.length - now.length;
   let done = 0;
   progress(0, todo.length, todo.length ? 'Liczę typy dla nowych meczów' : 'Gotowe');
-  await pool(todo, 3, async (f) => {
+  await pool(now, 3, async (f) => {
     try {
       const row = await analyse(f);
       backtestSave(f.fixture.id, row.date, MODEL_VERSION, row);
@@ -133,7 +142,9 @@ export async function runBacktest(days: number, progress: Progress = () => {}): 
     progress(++done, todo.length, 'Liczę typy dla nowych meczów');
   });
 
-  return rows.sort((a, b) => b.date.localeCompare(a.date));
+  const out = rows.sort((a, b) => b.date.localeCompare(a.date)) as BacktestRow[] & { pending?: number };
+  out.pending = pending;
+  return out;
 }
 
 export interface LegStats {

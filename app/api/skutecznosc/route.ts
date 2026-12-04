@@ -13,7 +13,9 @@ export async function GET(req: Request) {
       const send = (o: unknown) => controller.enqueue(enc.encode(JSON.stringify(o) + '\n'));
       try {
         const rows = await runBacktest(days, (done, total, step) => send({ type: 'progress', done, total, step }));
-        send({ type: 'result', rows, days });
+        // gdy zostały mecze do policzenia, przeglądarka od razu wyśle kolejne zapytanie
+        if (rows.pending) send({ type: 'partial', pending: rows.pending });
+        else send({ type: 'result', rows, days });
       } catch (e) {
         send({ type: 'error', message: `Nie udało się policzyć skuteczności: ${(e as Error).message}` });
       }

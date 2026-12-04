@@ -140,6 +140,10 @@ export interface SummaryOpts {
   opponentAdjust?: boolean;
   /** korekta strzałów, celnych i rożnych na siłę rywali: wartość / siła^beta (0 lub brak = bez korekty) */
   statOppBeta?: number;
+  /** wagi wg daty zamiast kolejności: mecz sprzed tylu dni waży połowę (wymaga refTs) */
+  halfLifeDays?: number;
+  /** chwila meczu, dla którego liczymy (sekundy) – od niej liczony jest wiek meczów */
+  refTs?: number;
 }
 
 /**
@@ -153,13 +157,19 @@ export interface SummaryOpts {
  */
 export const DEFAULT_SUMMARY_OPTS: SummaryOpts = {
   decay: 0.9,
+  // Średnie modelu z 25 meczów, mecz sprzed 100 dni waży połowę (test na 1465 meczach 26.08–3.12.2026,
+  // dobór na starszych 60%, sprawdzenie na nowszych 40%: mniejszy błąd dla goli, strzałów, celnych,
+  // rożnych, kartek i fauli niż 10 meczów z wagą 0,9 za każdy starszy mecz)
+  halfLifeDays: 100,
   shrinkK: 8,
   priors: { goals: 1.616, shots: 13.556, sot: 4.689, corners: 4.961, yellow: 1.756, red: 0.075, fouls: 11.221 },
   opponentAdjust: true,
 };
 
-/** Ile ostatnich meczów drużyny bierze model. */
+/** Ile ostatnich meczów drużyny pokazuje aplikacja (forma, tabele, „ile razy weszło”). */
 export const HISTORY_MATCHES = 10;
+/** Z ilu ostatnich meczów model liczy średnie (starsze ważą mniej – patrz halfLifeDays). */
+export const MODEL_MATCHES = 25;
 
 /**
  * Średnie „przeciętnej drużyny” w poszczególnych ligach (na drużynę i mecz), do ściągania średnich.
@@ -186,8 +196,10 @@ export function optsForTeam(ms: TeamMatch[], base: SummaryOpts = DEFAULT_SUMMARY
 /** Czy model potrzebuje siły rywali (pobierane są wtedy terminarze rywali). */
 export const needsOpponentForms = (o: SummaryOpts = DEFAULT_SUMMARY_OPTS) => !!(o.opponentAdjust || o.statOppBeta);
 
-function weightsFor(ms: TeamMatch[], decay = 1): number[] {
-  return ms.map((_, i) => Math.pow(decay, i)); // ms: od najnowszego
+function weightsFor(ms: TeamMatch[], opts: SummaryOpts): number[] {
+  const { halfLifeDays: hl, refTs } = opts;
+  if (hl && refTs) return ms.map((m) => Math.pow(0.5, Math.max(0, refTs - m.ts) / 86400 / hl));
+  return ms.map((_, i) => Math.pow(opts.decay ?? 1, i)); // ms: od najnowszego
 }
 
 /** średnia ważona z opcjonalnym ściąganiem do wartości `prior` z siłą k */
@@ -234,7 +246,7 @@ export interface StatAgg {
 const OPP_ADJ_KEYS = new Set<StatKey>(['shots', 'sot', 'corners']);
 
 export function aggStat(ms: TeamMatch[], key: StatKey, opts: SummaryOpts = {}): StatAgg {
-  const W = weightsFor(ms, opts.decay);
+  const W = weightsFor(ms, opts);
   const sel = ms.map((m, i) => ({ m, w: W[i] })).filter(({ m }) => m.hasStats && m.for[key] !== null && m.against[key] !== null);
   // korekta na rywala: przeciwko mocnej obronie trudniej o rożne i strzały, więc liczą się bardziej
   const b = opts.statOppBeta && OPP_ADJ_KEYS.has(key) ? opts.statOppBeta : 0;
@@ -291,7 +303,7 @@ export interface GoalsAgg {
 }
 
 function aggGoals(ms: TeamMatch[], opts: SummaryOpts = {}): GoalsAgg {
-  const W = weightsFor(ms, opts.decay);
+  const W = weightsFor(ms, opts);
   const adj = !!opts.opponentAdjust;
   // gole skorygowane o siłę rywala: 2 gole z mocną obroną znaczą więcej niż 2 gole ze słabą
   const gfA = (m: TeamMatch) => (adj && m.oppDefF ? m.gf / m.oppDefF : m.gf);
@@ -348,17 +360,35 @@ export interface TeamSummary {
   statsN: number;
 }
 
-export function summarize(team: TeamSummary['team'], matches: TeamMatch[], opts: SummaryOpts = {}): TeamSummary {
+/**
+ * `matches` – ostatnie mecze pokazywane w aplikacji (forma, tabele, wykresy, „ile razy weszło”).
+ * `long` – dłuższa historia (od najnowszego), z której model liczy swoje średnie (mFor/mAgainst).
+ * Bez `long` wszystko liczone jest z `matches`.
+ */
+export function summarize(team: TeamSummary['team'], matches: TeamMatch[], opts: SummaryOpts = {}, long?: TeamMatch[]): TeamSummary {
   const w = matches.filter((m) => m.result === 'W').length;
   const d = matches.filter((m) => m.result === 'D').length;
   const l = matches.filter((m) => m.result === 'L').length;
   const stats = Object.fromEntries(STAT_KEYS.map((k) => [k, aggStat(matches, k, opts)])) as Record<StatKey, StatAgg>;
+  const goals = aggGoals(matches, opts);
+  if (long && long.length > matches.length) {
+    for (const k of STAT_KEYS) {
+      const L = aggStat(long, k, opts);
+      if (L.n === 0) continue;
+      stats[k] = { ...stats[k], mFor: L.mFor, mAgainst: L.mAgainst, home: L.home, away: L.away };
+    }
+    const G = aggGoals(long, opts);
+    goals.mFor = G.mFor;
+    goals.mAgainst = G.mAgainst;
+    goals.home = { ...goals.home, n: G.home.n, mFor: G.home.mFor, mAgainst: G.home.mAgainst };
+    goals.away = { ...goals.away, n: G.away.n, mFor: G.away.mFor, mAgainst: G.away.mAgainst };
+  }
   return {
     team,
     matches,
     record: { w, d, l },
     points: 3 * w + d,
-    goals: aggGoals(matches, opts),
+    goals,
     stats,
     statsN: matches.filter((m) => m.hasStats).length,
   };
