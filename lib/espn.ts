@@ -33,6 +33,11 @@ export async function espnGet<T>(path: string, opts: GetOptions): Promise<T | nu
   const key = `espn:${path}`;
   const fresh = cacheGet<T>(key, opts.maxAgeMs);
   if (fresh) return fresh;
+  // Tryb testów wstecznych: bierzemy zapisaną odpowiedź bez względu na wiek, żeby nie odpytywać ESPN tysiące razy
+  if ((globalThis as { __kursorPreferCache?: boolean }).__kursorPreferCache) {
+    const any = cacheGet<T>(key, 0, true);
+    if (any) return any;
+  }
   try {
     // Do 3 prób: ESPN przy wielu zapytaniach naraz czasem odpowiada błędem albo nie odpowiada w czasie
     let res: Response | null = null;

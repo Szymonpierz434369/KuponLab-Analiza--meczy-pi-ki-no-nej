@@ -119,3 +119,7 @@ Na stronie meczu jest karta „Kursy z Betclic”. Otwórz mecz na betclic.pl, w
 ### Wtyczka do Chrome/Edge i zakładka „Okazje”
 
 Folder `wtyczka` to rozszerzenie przeglądarki (instalacja: `wtyczka/INSTRUKCJA.txt`). Na stronie meczu w Betclic dodaje przycisk „Wyślij do Kursora”: po kliknięciu przełącza zakładki Wynik, Gole i Statystyki, zbiera kursy i wysyła je do Kursora na `localhost:3000` (endpoint `POST /api/betclic`, wymaga nagłówka `x-kursor`). Kursor sam dopasowuje mecz do terminarza ESPN na 7 dni. Zakładka „Okazje” zbiera zakłady ze wszystkich wysłanych meczów, które się jeszcze nie zaczęły, z kursem powyżej fair według modelu. Wtyczka działa tylko po kliknięciu i tylko na otwartej stronie – nie przegląda Betclic sama i niczego nie obstawia.
+
+## Strzały: przewaga gospodarzy i rozrzut (model v7)
+
+Test na 1400 meczach (26.08–3.12.2026; dobór na starszych 60%, sprawdzenie na nowszych 40%): gospodarze oddają średnio 15,4 strzału, goście 12,8, a model tego nie uwzględniał. Teraz oczekiwane strzały i strzały celne gospodarzy są mnożone przez 1,08, a gości przez 0,92. Strzały jednej drużyny liczone są rozkładem ujemnym dwumianowym (r = 15), łączne w meczu – r = 60 (wcześniej Poisson, który był zbyt pewny siebie). Na okresie sprawdzenia zdarzenia z szansą 65–88% wchodziły w 76,9% przy obiecywanych 76,7% (wcześniej 69,9% przy 77,5%).

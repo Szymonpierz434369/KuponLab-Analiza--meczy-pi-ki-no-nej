@@ -43,7 +43,7 @@ export function nbOver(line: number, mu: number, r: number): number {
 }
 
 /** Wersja modelu – zmień ją po każdej zmianie obliczeń (zakładka Skuteczność przeliczy wtedy historię). */
-export const MODEL_VERSION = 6;
+export const MODEL_VERSION = 7;
 
 /**
  * Parametry modelu. `dispersion` = r rozkładu ujemnego dwumianowego dla każdej statystyki
@@ -53,7 +53,18 @@ export const MODEL_VERSION = 6;
  * strzałów Poisson wypadał najlepiej.
  */
 export const MODEL_CFG = {
-  dispersion: { corners: 7, yellow: Infinity, sot: 15, shots: Infinity, fouls: 40 } as Record<'corners' | 'yellow' | 'sot' | 'shots' | 'fouls', number>,
+  dispersion: { corners: 7, yellow: Infinity, sot: 15, shots: 15, fouls: 40 } as Record<'corners' | 'yellow' | 'sot' | 'shots' | 'fouls', number>,
+  /**
+   * Rozrzut łącznej liczby strzałów w meczu (suma dwóch drużyn waha się względnie mniej niż strzały jednej drużyny).
+   * Strzały: test na 1400 meczach (26.08–3.12.2026), dobór na starszych 60%, sprawdzenie na nowszych 40%.
+   * Poisson był zbyt pewny siebie: typy z szansą 65–88% wchodziły w 70%, a model obiecywał 77,5%.
+   */
+  shotsTotalDispersion: 60,
+  /**
+   * Przewaga własnego boiska dla strzałów: oczekiwane strzały gospodarzy ×(1+k), gości ×(1−k).
+   * Średnio gospodarze oddają 15,4 strzału, goście 12,8 (1400 meczów), a model wcześniej tego nie widział.
+   */
+  homeAdv: { shots: 0.08, sot: 0.08 } as Partial<Record<StatKey, number>>,
   /** Jaką wagę ma średnia sędziego wobec średniej drużyn (0–1). Założenie – ESPN nie podaje sędziów, więc nie dało się jej przetestować. */
   refereeWeight: 0.5,
   /** korekta Dixona-Colesa dla wyników 0:0, 1:0, 0:1, 1:1 (0 = brak) */
@@ -240,8 +251,9 @@ export function buildModel(
     const aAg = vw > 0 && a.away.n >= 2 ? (1 - vw) * a.mAgainst + vw * a.away.mAgainst : a.mAgainst;
     const prior = h.prior && a.prior ? (h.prior + a.prior) / 2 : null;
     const mult = MODEL_CFG.multiplicative.stats && prior;
-    const home = clampL(mult ? (hFor * aAg) / prior : (hFor + aAg) / 2);
-    const away = clampL(mult ? (aFor * hAg) / prior : (aFor + hAg) / 2);
+    const ha = MODEL_CFG.homeAdv[key] ?? 0;
+    const home = clampL((mult ? (hFor * aAg) / prior : (hFor + aAg) / 2) * (1 + ha));
+    const away = clampL((mult ? (aFor * hAg) / prior : (aFor + hAg) / 2) * (1 - ha));
     return { home, away, total: home + away };
   };
   const corners = exp('corners');
@@ -350,7 +362,7 @@ export function buildModel(
 
     // Strzały (wszystkie)
     for (const line of [19.5, 21.5, 23.5, 25.5]) {
-      add(`sh-o${line}`, 'Strzały', 'sh-over', `Strzały łącznie powyżej ${line}`, nbOver(line, shots.total, D.shots), (v) => { const s = sumStat(v, 'shots'); return s === null ? null : s > line; });
+      add(`sh-o${line}`, 'Strzały', 'sh-over', `Strzały łącznie powyżej ${line}`, nbOver(line, shots.total, MODEL_CFG.shotsTotalDispersion), (v) => { const s = sumStat(v, 'shots'); return s === null ? null : s > line; });
     }
   }
 
@@ -512,7 +524,7 @@ export function priceOffer(H: TeamSummary, A: TeamSummary, m: ModelOutput, s: Of
         };
       } else {
         const key = ({ c: 'corners', s: 'sot', sh: 'shots', f: 'fouls' } as const)[stat];
-        over = nbOver(line, pick(e[key]), D[key]);
+        over = nbOver(line, pick(e[key]), key === 'shots' && side === 't' ? MODEL_CFG.shotsTotalDispersion : D[key]);
         value = one(key);
       }
     }
